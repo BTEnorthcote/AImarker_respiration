@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NCEA Level 2 Bio Marker - Respiration</title>
+    <!-- React & Tailwind CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .marking-loader { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const App = () => {
+            const [response, setResponse] = useState('');
+            const [isMarking, setIsMarking] = useState(false);
+            const [result, setResult] = useState(null);
+            const [error, setError] = useState(null);
+
+            const apiKey = ""; // Set by environment
+
+            const systemInstruction = `
+                You are an expert NCEA Level 2 Biology Marker for standard 91156.
+                Mark the student's answer about Mako Shark Respiration based on this schedule:
+
+                CRITERIA:
+                - Achievement (A):
+                  1. Describe anaerobic: glucose -> lactic acid + ATP (no O2).
+                  2. Describe aerobic: glucose + oxygen -> CO2 + water + ATP.
+                  3. Identify locations: Anaerobic (cytoplasm) AND Aerobic (mitochondria).
+                  4. Describe 1 advantage/disadvantage of anaerobic (Fast/no O2 OR inefficient/toxic).
+                  5. Describe 1 advantage/disadvantage of aerobic (More ATP/efficient OR slower).
+
+                - Merit (M):
+                  1. Explain anaerobic + products (cytoplasm, no O2, lactic acid/toxic, low ATP).
+                  2. Explain aerobic + products (matrix/inner membrane, needs O2, high ATP).
+                  3. Explain 1 advantage of anaerobic (ATP quickly without O2).
+                  4. Explain 1 disadvantage of anaerobic (Toxic/cramping/efficiency link).
+                  5. Explain 1 advantage of aerobic (High ATP, no toxins, sustained).
+                  6. Explain 1 disadvantage of aerobic (Requires O2, slower production).
+
+                - Excellence (E):
+                  1. Discuss where AND when both occur (linked to fast swimming/chasing prey short distances).
+                  2. Discuss advantages AND disadvantages of aerobic in the mako shark context.
+                  3. Discuss advantages AND disadvantages of anaerobic in the mako shark context.
+
+                GRADING SCALE:
+                N1: 1A | N2: 2A | A3: 3A | A4: 4A | M5: 2M | M6: 3M | E7: 1E | E8: 2E
+                Return JSON only.
+            `;
+
+            const handleMarking = async () => {
+                if (!response.trim()) return;
+                setIsMarking(true);
+                setError(null);
+
+                const payload = {
+                    contents: [{ parts: [{ text: `Mark this: "${response}"` }] }],
+                    systemInstruction: { parts: [{ text: systemInstruction }] },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            required: ["grade", "pointsHit", "feedback", "nextSteps"],
+                            properties: {
+                                grade: { type: "STRING" },
+                                pointsHit: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        achievement: { type: "ARRAY", items: { type: "NUMBER" } },
+                                        merit: { type: "ARRAY", items: { type: "NUMBER" } },
+                                        excellence: { type: "ARRAY", items: { type: "NUMBER" } }
+                                    }
+                                },
+                                feedback: { type: "STRING" },
+                                nextSteps: { type: "STRING" }
+                            }
+                        }
+                    }
+                };
+
+                try {
+                    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await res.json();
+                    const feedbackJson = JSON.parse(data.candidates[0].content.parts[0].text);
+                    setResult(feedbackJson);
+                } catch (err) {
+                    setError("Failed to connect to marker. Please try again.");
+                } finally {
+                    setIsMarking(false);
+                }
+            };
+
+            const MarkingTable = ({ type, title, points, achievedIndices = [], color }) => (
+                <div className="mb-6 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                    <div className={`px-4 py-3 font-bold text-white ${color}`}>
+                        {title}
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                        {points.map((point, idx) => {
+                            const isAchieved = (achievedIndices || []).includes(idx + 1);
+                            return (
+                                <div key={idx} className={`flex items-start gap-3 p-4 ${isAchieved ? 'bg-green-50' : 'bg-white opacity-60'}`}>
+                                    {isAchieved ? 
+                                        <span className="text-green-600">✔</span> : 
+                                        <span className="text-slate-300">✘</span>
+                                    }
+                                    <span className={`text-sm ${isAchieved ? 'font-medium text-green-900' : 'text-slate-500'}`}>
+                                        {point}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="min-h-screen p-4 md:p-8">
+                    <div className="mx-auto max-w-4xl">
+                        <header className="mb-8 text-center">
+                            <h1 className="text-3xl font-extrabold text-slate-900">NCEA Biology Marker</h1>
+                            <p className="text-slate-500">2021 Respiration Exam (Mako Shark)</p>
+                        </header>
+
+                        {!result ? (
+                            <div className="rounded-2xl bg-white p-6 shadow-xl border border-slate-100">
+                                <label className="mb-2 block text-sm font-bold text-slate-700">Paste your response below:</label>
+                                <textarea
+                                    className="min-h-[300px] w-full rounded-xl border border-slate-200 p-4 text-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                    value={response}
+                                    onChange={(e) => setResponse(e.target.value)}
+                                    placeholder="Type or paste your answer here..."
+                                />
+                                <button
+                                    onClick={handleMarking}
+                                    disabled={isMarking || !response.trim()}
+                                    className="mt-4 w-full rounded-xl bg-blue-600 py-4 font-bold text-white hover:bg-blue-700 disabled:bg-slate-300 transition-all"
+                                >
+                                    {isMarking ? "Marking your work..." : "Submit for Marking"}
+                                </button>
+                                {error && <p className="mt-2 text-red-600 text-center">{error}</p>}
+                            </div>
+                        ) : (
+                            <div className="space-y-6">
+                                <div className="flex items-center justify-between rounded-2xl bg-white p-8 shadow-lg border-l-8 border-blue-600">
+                                    <div>
+                                        <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Current Grade</p>
+                                        <p className="text-6xl font-black text-slate-900">{result.grade}</p>
+                                    </div>
+                                    <button onClick={() => setResult(null)} className="text-blue-600 font-semibold hover:underline">← Start Over</button>
+                                </div>
+
+                                <div className="grid gap-6 md:grid-cols-2">
+                                    <div className="rounded-2xl bg-white p-6 shadow border border-slate-100">
+                                        <h3 className="font-bold mb-2">General Feedback</h3>
+                                        <p className="text-slate-600">{result.feedback}</p>
+                                    </div>
+                                    <div className="rounded-2xl bg-green-50 p-6 shadow border border-green-100">
+                                        <h3 className="font-bold mb-2 text-green-800">Next Steps</h3>
+                                        <p className="text-green-900">{result.nextSteps}</p>
+                                    </div>
+                                </div>
+
+                                <h3 className="text-xl font-bold mt-8 mb-4">Marking Schedule Checklist</h3>
+                                <MarkingTable 
+                                    title="Achievement (Description)"
+                                    color="bg-blue-600"
+                                    points={["Anaerobic Desc", "Aerobic Desc", "Locations", "Anaerobic Adv/Dis", "Aerobic Adv/Dis"]}
+                                    achievedIndices={result.pointsHit.achievement}
+                                />
+                                <MarkingTable 
+                                    title="Merit (Explanation)"
+                                    color="bg-purple-600"
+                                    points={["Anaerobic Expl", "Aerobic Expl", "Anaerobic Adv", "Anaerobic Dis", "Aerobic Adv", "Aerobic Dis"]}
+                                    achievedIndices={result.pointsHit.merit}
+                                />
+                                <MarkingTable 
+                                    title="Excellence (Discussion)"
+                                    color="bg-amber-600"
+                                    points={["Where/When context", "Aerobic Discussion", "Anaerobic Discussion"]}
+                                    achievedIndices={result.pointsHit.excellence}
+                                />
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
